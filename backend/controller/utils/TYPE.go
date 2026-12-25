@@ -18,7 +18,6 @@ type OPDAlert struct {
 	Message      string `json:"message"`
 	Alert        bool   `json:"alert"` // true = ถึงรอบแจ้งเตือน (กระพริบ + เสียง)
 	Alerted      bool   `json:"-"`     // เคยแจ้งเตือนแล้ว
-	LastAlertMin int    `json:"-"`     // นาทีที่รอ ณ ตอนแจ้งล่าสุด
 }
 
 // OPDWaitHistory แถว log จาก opd_wait_monitor สำหรับดูย้อนหลัง/ทำ report
@@ -36,9 +35,11 @@ type OPDWaitHistory struct {
 
 // PendingWait ผล query ดิบจากฐาน (ใช้ภายใน service)
 type PendingWait struct {
-	Alert  OPDAlert
-	RegAt  time.Time
-	ApptAt *time.Time
+	Alert        OPDAlert
+	RegAt        time.Time
+	ApptAt       *time.Time
+	ElapsedSec   int // วินาทีที่รอตั้งแต่เปิดบัตร
+	LastAlertSec int // วินาทีที่รอ ณ ตอนแจ้งล่าสุด (0 = ยังไม่เคยแจ้ง)
 }
 
 // WaitThreshold โหลดจาก .env ตอน startup (เช่น 40m)

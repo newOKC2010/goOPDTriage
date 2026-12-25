@@ -17,8 +17,8 @@ func GetPendingOPDWait() ([]utils.PendingWait, error) {
 			CONCAT(pt.pname, pt.fname, ' ', pt.lname) AS full_name,
 			(o.vstdate + o.vsttime) AS reg_at,
 			ap.nexttime,
-			FLOOR(EXTRACT(EPOCH FROM (NOW() - (o.vstdate + o.vsttime))) / 60)::INT AS elapsed_min,
-			COALESCE(FLOOR(EXTRACT(EPOCH FROM (m.last_alert_at - (o.vstdate + o.vsttime))) / 60)::INT, 0) AS last_alert_min,
+			FLOOR(EXTRACT(EPOCH FROM (NOW() - (o.vstdate + o.vsttime))))::INT AS elapsed_sec,
+			COALESCE(FLOOR(EXTRACT(EPOCH FROM (m.last_alert_at - (o.vstdate + o.vsttime))))::INT, 0) AS last_alert_sec,
 			(m.last_alert_at IS NOT NULL) AS alerted
 		FROM ovst o
 		JOIN patient pt ON pt.hn = o.hn
@@ -62,11 +62,12 @@ func GetPendingOPDWait() ([]utils.PendingWait, error) {
 		var p utils.PendingWait
 		if err := rows.Scan(
 			&p.Alert.VN, &p.Alert.HN, &p.Alert.FullName,
-			&p.RegAt, &p.ApptAt, &p.Alert.ElapsedMin,
-			&p.Alert.LastAlertMin, &p.Alert.Alerted,
+			&p.RegAt, &p.ApptAt, &p.ElapsedSec,
+			&p.LastAlertSec, &p.Alert.Alerted,
 		); err != nil {
 			return nil, err
 		}
+		p.Alert.ElapsedMin = p.ElapsedSec / 60
 		p.Alert.RegTime = p.RegAt.Format("15:04:05")
 		if p.ApptAt != nil {
 			p.Alert.ApptTime = p.ApptAt.Format("15:04")

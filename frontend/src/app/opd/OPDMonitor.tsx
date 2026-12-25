@@ -5,8 +5,6 @@ import OPDAlertCard from './OPDAlertCard'
 export default function OPDMonitor() {
   const { alerts, connected, soundOn, toggleSound } = useOPDAlert()
 
-  const visibleAlerts = alerts.slice(0, 20)
-
   return (
     <div className="min-h-screen bg-gray-100 p-4">
       {/* Header */}
@@ -52,12 +50,12 @@ export default function OPDMonitor() {
             {alerts.length} ราย
           </span>
         </div>
-        {visibleAlerts.length === 0 ? (
+        {alerts.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-2xl bg-white shadow-sm">
             <p className="text-xl text-gray-400">ไม่มีคนไข้นัดรอคัดกรองเกินกำหนด</p>
           </div>
         ) : (
-          visibleAlerts.map((a) => (
+          alerts.map((a) => (
             <OPDAlertCard key={a.vn} alert={a} />
           ))
         )}

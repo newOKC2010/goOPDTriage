@@ -38,7 +38,8 @@ func RecordAlert(vn, hn string, regAt time.Time, apptTime *time.Time) {
 		VALUES ($1, $2, $3, $4, NOW(), NOW(), 1)
 		ON CONFLICT (vn) DO UPDATE SET
 			last_alert_at = NOW(),
-			alert_count   = opd_wait_monitor.alert_count + 1
+			alert_count   = opd_wait_monitor.alert_count + 1,
+			status        = 'T'
 	`, vn, hn, regAt, apptTime)
 	if err != nil {
 		log.Printf("[OPD] RecordAlert vn=%s error: %v", vn, err)

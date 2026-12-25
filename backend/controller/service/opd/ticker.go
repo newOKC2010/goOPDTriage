@@ -7,8 +7,18 @@ import (
 	"opd/controller/utils"
 )
 
+// isAlertDue ถึงรอบแจ้งเมื่อ elapsed ข้ามพหุคูณใหม่ของ threshold (40m → 40, 80, 120...)
+// คิดเป็นวินาทีเพื่อรองรับ threshold หน่วย s (ถ้าคิดเป็นนาที 40s จะเป็น 0 แล้วหารศูนย์)
+func isAlertDue(elapsedSec, lastAlertSec, thresholdSec int) bool {
+	if thresholdSec <= 0 {
+		return false
+	}
+	return elapsedSec >= thresholdSec && elapsedSec/thresholdSec > lastAlertSec/thresholdSec
+}
+
 func checkAndBroadcast() {
-	thresholdMin := int(utils.WaitThreshold.Minutes())
+	thresholdSec := int(utils.WaitThreshold.Seconds())
+	thresholdMin := thresholdSec / 60
 
 	ClearResolved()
 
@@ -23,8 +33,7 @@ func checkAndBroadcast() {
 	for _, p := range list {
 		a := p.Alert
 		a.ThresholdMin = thresholdMin
-		// แจ้งรอบใหม่ทุกครั้งที่ elapsed ข้ามพหุคูณของ threshold (40m → แจ้งที่ 40, 80, 120...)
-		a.Alert = a.ElapsedMin >= thresholdMin && a.ElapsedMin/thresholdMin > a.LastAlertMin/thresholdMin
+		a.Alert = isAlertDue(p.ElapsedSec, p.LastAlertSec, thresholdSec)
 		if a.Alert {
 			log.Printf("[OPD] HN:%-8s นัด %s เปิดบัตร %s รอคัดกรอง %3d/%d นาที  %s",
 				a.HN, a.ApptTime, a.RegTime, a.ElapsedMin, thresholdMin, a.FullName)

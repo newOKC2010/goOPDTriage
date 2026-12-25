@@ -4,6 +4,8 @@ services:
     image: opd-image-backend
     container_name: opd-container-backend
     env_file: ./backend/.env
+    environment:
+      PORT: "${PORT:-8082}"
     ports:
       - "${PORT:-8082}:${PORT:-8082}"
     restart: unless-stopped
