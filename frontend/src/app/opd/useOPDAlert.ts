@@ -34,6 +34,8 @@ export function useOPDAlert() {
       ...a,
       blinking: alertUntil > now,
     }))
+    // card ที่กำลังแจ้ง (กระพริบ) ขึ้นบนสุดเสมอ ที่เหลือเรียงตาม backend
+    list.sort((a, b) => Number(b.blinking) - Number(a.blinking))
     setAlerts(list)
 
     const shouldBeep = soundOnRef.current && list.some((a) => a.blinking)

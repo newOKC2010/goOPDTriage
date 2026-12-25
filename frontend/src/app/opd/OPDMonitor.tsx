@@ -1,9 +1,20 @@
 'use client'
+import { useEffect, useRef } from 'react'
 import { useOPDAlert } from './useOPDAlert'
 import OPDAlertCard from './OPDAlertCard'
 
 export default function OPDMonitor() {
   const { alerts, connected, soundOn, toggleSound } = useOPDAlert()
+  const listRef = useRef<HTMLDivElement>(null)
+  const prevBlinking = useRef<Set<string>>(new Set())
+
+  // เมื่อมี card ใหม่เริ่มกระพริบ → เลื่อนจอขึ้นบนสุดให้เห็นทันที
+  useEffect(() => {
+    const nowBlinking = new Set(alerts.filter((a) => a.blinking).map((a) => a.vn))
+    const hasNew = [...nowBlinking].some((vn) => !prevBlinking.current.has(vn))
+    if (hasNew) listRef.current?.scrollTo({ top: 0 })
+    prevBlinking.current = nowBlinking
+  }, [alerts])
 
   return (
     <div className="min-h-screen bg-gray-100 p-4">
@@ -43,7 +54,7 @@ export default function OPDMonitor() {
       </div>
 
       {/* Alert list */}
-      <div className="flex flex-col gap-2 h-[calc(100vh-100px)] overflow-y-auto">
+      <div ref={listRef} className="flex flex-col gap-2 h-[calc(100vh-100px)] overflow-y-auto">
         <div className="flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2">
           <h2 className="text-base font-bold text-white">⏰ คนไข้นัดรอคัดกรองเกินกำหนด</h2>
           <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-bold text-amber-600">
