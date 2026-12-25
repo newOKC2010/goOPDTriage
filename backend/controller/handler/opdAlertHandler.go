@@ -22,7 +22,7 @@ func OPDAlertSSE(c *fiber.Ctx) error {
 	c.Set("Transfer-Encoding", "chunked")
 
 	c.Context().SetBodyStreamWriter(fasthttp.StreamWriter(func(w *bufio.Writer) {
-		ch := make(chan []utils.OPDAlert, 1)
+		ch := make(chan utils.Snapshot, 1)
 		opdSvc.Hub.Register(ch)
 		defer opdSvc.Hub.Unregister(ch)
 
@@ -31,8 +31,8 @@ func OPDAlertSSE(c *fiber.Ctx) error {
 
 		for {
 			select {
-			case alerts := <-ch:
-				data, _ := json.Marshal(alerts)
+			case snap := <-ch:
+				data, _ := json.Marshal(snap)
 				if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
 					return
 				}

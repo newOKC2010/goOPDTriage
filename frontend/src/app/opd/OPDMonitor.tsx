@@ -11,7 +11,9 @@ const FILTERS: { key: OPDFilter; label: string }[] = [
 ]
 
 export default function OPDMonitor() {
-  const { alerts, recent, connected, soundOn, toggleSound, filter, setFilter } = useOPDAlert()
+  const { alerts, recent, connected, dbOk, checkedAt, soundOn, soundBlocked, toggleSound, filter, setFilter } = useOPDAlert()
+  // สถานะ: ต่อ backend ไม่ได้ (แดง) / backend อ่านฐานไม่ได้ ข้อมูลบนจอเป็นของเก่า (ส้ม) / ปกติ (น้ำเงิน)
+  const ok = connected && dbOk
   const recentRef = useRef<HTMLDivElement>(null)
   const prevBlinking = useRef<Set<string>>(new Set())
 
@@ -65,17 +67,31 @@ export default function OPDMonitor() {
           </button>
 
           {/* สถานะการเชื่อมต่อ */}
-          <div className={`flex flex-col items-center rounded-xl px-4 py-1.5 text-white ${connected ? 'bg-blue-500' : 'bg-red-400'}`}>
+          <div className={`flex flex-col items-center rounded-xl px-4 py-1.5 text-white ${ok ? 'bg-blue-500' : connected ? 'bg-orange-500' : 'bg-red-400'}`}>
             <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-              {connected
+              {ok
                 ? <><path d="M12 21l3.5-4.67A5.98 5.98 0 0012 15c-1.3 0-2.5.41-3.5 1.33L12 21z" /><path d="M12 9c-2.97 0-5.66 1.08-7.76 2.86l1.8 2.4A8.95 8.95 0 0112 12c2.25 0 4.31.83 5.96 2.26l1.8-2.4A11.93 11.93 0 0012 9z" /><path d="M12 3C7.46 3 3.34 4.69.12 7.46l1.8 2.4A14.9 14.9 0 0112 6c3.84 0 7.36 1.44 10.08 3.86l1.8-2.4A17.9 17.9 0 0012 3z" /></>
                 : <path d="M12 2L1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z" />
               }
             </svg>
-            <span className="text-xs font-bold">{connected ? 'เชื่อมต่อแล้ว' : 'ขาดการเชื่อมต่อ'}</span>
+            <span className="text-xs font-bold">{ok ? 'เชื่อมต่อแล้ว' : connected ? 'ฐานข้อมูลขัดข้อง' : 'ขาดการเชื่อมต่อ'}</span>
+            {checkedAt && <span className="text-xs">ข้อมูล ณ {checkedAt} น.</span>}
           </div>
         </div>
       </div>
+
+      {/* ข้อมูลบนจอไม่สด — บอกให้ชัด ไม่ให้เข้าใจว่าไม่มีคนรอ */}
+      {!ok && (
+        <div className="mb-3 rounded-xl bg-red-600 px-4 py-2 text-center text-base font-bold text-white">
+          {connected ? 'อ่านฐานข้อมูลไม่ได้' : 'ติดต่อ server ไม่ได้'} — รายการด้านล่างเป็นข้อมูลเก่า
+          {checkedAt && <> ณ {checkedAt} น.</>} อาจไม่ตรงกับปัจจุบัน
+        </div>
+      )}
+      {soundBlocked && (
+        <div className="mb-3 rounded-xl bg-purple-600 px-4 py-2 text-center text-base font-bold text-white">
+          🔇 เสียงยังไม่ดัง — แตะหน้าจอ 1 ครั้งเพื่อเปิดเสียงแจ้งเตือน
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         {/* ซ้าย: เพิ่งครบรอบ — ตัวใหม่สุดอยู่บน กระพริบ + เสียง แล้วค้างไว้ตาม NEXT_PUBLIC_RECENT_HOLD */}

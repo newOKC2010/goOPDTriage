@@ -5,6 +5,7 @@ import (
 
 	"opd/controller/cors"
 	"opd/controller/handler"
+	"opd/controller/middleware"
 	opdSvc "opd/controller/service/opd"
 	conn "opd/database"
 	loadenv "opd/loadenv"
@@ -24,6 +25,7 @@ func main() {
 
 	app := fiber.New()
 	cors.CorsConfig(app)
+	middleware.IPAllow(app)
 
 	opd := app.Group("/api/opd")
 	opd.Get("/alerts", handler.OPDAlertSSE)

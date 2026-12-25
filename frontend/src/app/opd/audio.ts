@@ -5,6 +5,14 @@ export function getAudioCtx(): AudioContext {
   return audioCtx
 }
 
+// ให้ React รู้ว่า browser อนุญาตเสียงแล้วหรือยัง (state 'running')
+export function subscribeAudio(cb: () => void) {
+  const ctx = getAudioCtx()
+  ctx.addEventListener('statechange', cb)
+  return () => ctx.removeEventListener('statechange', cb)
+}
+export const audioRunning = () => getAudioCtx().state === 'running'
+
 // stack 2 oscillator (หลัก + octave บน) + compressor เพื่อดันความดังสูงสุดโดยไม่แตก
 function beep(ctx: AudioContext, freq: number, type: OscillatorType, start: number, dur: number) {
   const comp = ctx.createDynamicsCompressor()
@@ -30,7 +38,8 @@ function beep(ctx: AudioContext, freq: number, type: OscillatorType, start: numb
 export function playOPDBeep() {
   try {
     const ctx = getAudioCtx()
-    if (ctx.state === 'suspended') ctx.resume()
+    // browser ยังไม่อนุญาตเสียง → ไม่ตั้งคิว beep (ไม่งั้นจะดังซ้อนกันทีเดียวตอนถูกปลดล็อก)
+    if (ctx.state !== 'running') { ctx.resume(); return }
     const t = ctx.currentTime
     beep(ctx, 660, 'sine', t,        0.3)
     beep(ctx, 660, 'sine', t + 0.4,  0.3)

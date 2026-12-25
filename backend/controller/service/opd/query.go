@@ -1,6 +1,8 @@
 package opd
 
 import (
+	"strings"
+
 	"opd/controller/utils"
 	conn "opd/database"
 )
@@ -20,19 +22,21 @@ func GetPendingOPDWait() ([]utils.PendingWait, error) {
 			FLOOR(EXTRACT(EPOCH FROM (NOW() - (o.vstdate + o.vsttime))))::INT AS elapsed_sec,
 			COALESCE(FLOOR(EXTRACT(EPOCH FROM (m.last_alert_at - (o.vstdate + o.vsttime))))::INT, 0) AS last_alert_sec,
 			(m.last_alert_at IS NOT NULL) AS alerted,
-			ap.clinic,
-			COALESCE(c.name, '') AS clinic_name
+			COALESCE(ap.clinics, '') AS clinics,
+			COALESCE(ap.clinic_names, '') AS clinic_name
 		FROM ovst o
 		JOIN patient pt ON pt.hn = o.hn
+		-- รวมใบนัดวันนี้ทุกใบของคนไข้ (นัด 2 คลินิกในวันเดียวต้องเห็นทั้งคู่)
 		JOIN LATERAL (
-			SELECT a.nexttime, a.clinic
+			SELECT MIN(a.nexttime) AS nexttime,
+				STRING_AGG(DISTINCT a.clinic::TEXT, ',') AS clinics,
+				STRING_AGG(DISTINCT c.name::TEXT, ', ') AS clinic_names
 			FROM oapp a
+			LEFT JOIN clinic c ON c.clinic = a.clinic
 			WHERE a.visit_vn = o.vn
 			   OR (a.hn = o.hn AND a.nextdate = o.vstdate)
-			ORDER BY (a.visit_vn = o.vn) DESC, a.nexttime
-			LIMIT 1
+			HAVING COUNT(*) > 0
 		) ap ON true
-		LEFT JOIN clinic c ON c.clinic = ap.clinic
 		LEFT JOIN opd_wait_monitor m ON m.vn = o.vn AND m.status = 'T'
 		WHERE o.vstdate = CURRENT_DATE
 			AND o.vn = (SELECT MIN(o2.vn) FROM ovst o2 WHERE o2.hn = o.hn AND o2.vstdate = o.vstdate)
@@ -63,18 +67,17 @@ func GetPendingOPDWait() ([]utils.PendingWait, error) {
 	var list []utils.PendingWait
 	for rows.Next() {
 		var p utils.PendingWait
-		var clinic *string
 		if err := rows.Scan(
 			&p.Alert.VN, &p.Alert.HN, &p.Alert.FullName,
 			&p.RegAt, &p.ApptAt, &p.ElapsedSec,
 			&p.LastAlertSec, &p.Alert.Alerted,
-			&clinic, &p.Alert.ClinicName,
+			&p.Clinics, &p.Alert.ClinicName,
 		); err != nil {
 			return nil, err
 		}
-		p.Clinic = clinic
-		if clinic != nil {
-			p.Alert.IsNCD = utils.NCDClinics[*clinic]
+		for _, c := range strings.Split(p.Clinics, ",") {
+			p.Alert.IsNCD = p.Alert.IsNCD || utils.NCDClinics[c]
+			p.Alert.IsGeneral = p.Alert.IsGeneral || utils.GeneralClinics[c]
 		}
 		p.Alert.ElapsedMin = p.ElapsedSec / 60
 		p.Alert.RegTime = p.RegAt.Format("15:04:05")
@@ -90,7 +93,7 @@ func GetPendingOPDWait() ([]utils.PendingWait, error) {
 func GetWaitHistory(days int) ([]utils.OPDWaitHistory, error) {
 	db := conn.Db
 	rows, err := db.Query(`
-		SELECT vn, hn, is_ncd, clinic, reg_at::TEXT, appt_time::TEXT,
+		SELECT vn, hn, is_ncd, is_general, clinic, reg_at::TEXT, appt_time::TEXT,
 			first_alert_at::TEXT, screened_at::TEXT,
 			wait_min, alert_count, status
 		FROM opd_wait_monitor
@@ -106,7 +109,7 @@ func GetWaitHistory(days int) ([]utils.OPDWaitHistory, error) {
 	for rows.Next() {
 		var h utils.OPDWaitHistory
 		if err := rows.Scan(
-			&h.VN, &h.HN, &h.IsNCD, &h.Clinic, &h.RegAt, &h.ApptTime,
+			&h.VN, &h.HN, &h.IsNCD, &h.IsGeneral, &h.Clinic, &h.RegAt, &h.ApptTime,
 			&h.FirstAlertAt, &h.ScreenedAt,
 			&h.WaitMin, &h.AlertCount, &h.Status,
 		); err != nil {

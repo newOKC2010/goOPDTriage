@@ -2,6 +2,7 @@ package loadenv
 
 import (
 	"log"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -49,9 +50,18 @@ func LoadWaitThreshold() time.Duration {
 // LoadNCDClinics อ่าน OPD_NCD_CLINICS รหัส clinic ที่นับเป็น NCD (คั่นด้วย ,)
 // default: เบาหวาน 001, ความดัน 002, ไต 027/047/048/057, warfarin 028
 func LoadNCDClinics() map[string]bool {
-	s := strings.TrimSpace(os.Getenv("OPD_NCD_CLINICS"))
+	return loadClinicSet("OPD_NCD_CLINICS", "001,002,027,028,047,048,057")
+}
+
+// LoadGeneralClinics อ่าน OPD_GENERAL_CLINICS รหัส clinic ที่นับเป็น OPD ทั่วไป (default: 031 โรคทั่วไป)
+func LoadGeneralClinics() map[string]bool {
+	return loadClinicSet("OPD_GENERAL_CLINICS", "031")
+}
+
+func loadClinicSet(key, def string) map[string]bool {
+	s := strings.TrimSpace(os.Getenv(key))
 	if s == "" {
-		s = "001,002,027,028,047,048,057"
+		s = def
 	}
 	set := map[string]bool{}
 	for _, c := range strings.Split(s, ",") {
@@ -60,6 +70,24 @@ func LoadNCDClinics() map[string]bool {
 		}
 	}
 	return set
+}
+
+// LoadAllowIPs อ่าน OPD_ALLOW_IPS เครื่องที่เรียก API ได้ (IP หรือ CIDR คั่นด้วย ,) ว่าง = ไม่จำกัด
+func LoadAllowIPs() []netip.Prefix {
+	var list []netip.Prefix
+	for _, s := range strings.Split(os.Getenv("OPD_ALLOW_IPS"), ",") {
+		if s = strings.TrimSpace(s); s == "" {
+			continue
+		}
+		if p, err := netip.ParsePrefix(s); err == nil {
+			list = append(list, p)
+		} else if a, err := netip.ParseAddr(s); err == nil {
+			list = append(list, netip.PrefixFrom(a, a.BitLen()))
+		} else {
+			log.Fatalf("[ENV] OPD_ALLOW_IPS='%s' ไม่ใช่ IP หรือ CIDR", s)
+		}
+	}
+	return list
 }
 
 func LoadCORS() CORS {

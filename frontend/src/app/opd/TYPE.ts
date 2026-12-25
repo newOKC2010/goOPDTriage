@@ -8,9 +8,17 @@ export interface OPDAlert {
   threshold_min: number
   round: number       // เกิน threshold มาแล้วกี่รอบ
   is_ncd: boolean     // นัดคลินิก NCD (เบาหวาน/ความดัน/ไต/warfarin)
+  is_general: boolean // นัดคลินิก OPD ทั่วไป (นัด 2 คลินิกในวันเดียวเป็นได้ทั้งคู่)
   clinic_name: string
   message: string
   alert: boolean // true = ถึงรอบแจ้งเตือน (กระพริบ + เสียง)
+}
+
+// ข้อมูลที่ backend ส่งทุกรอบ: db_ok=false คือรอบล่าสุดอ่านฐานไม่ได้ alerts เป็นของรอบที่สำเร็จล่าสุด
+export interface OPDSnapshot {
+  db_ok: boolean
+  checked_at: string // เวลาที่อ่านฐานสำเร็จล่าสุด (HH:MM)
+  alerts: OPDAlert[] | null
 }
 
 // filter หน้าจอ: ทั้งหมด / เฉพาะ NCD / เฉพาะ OPD ทั่วไป (มีผลกับ card และเสียง)

@@ -1,8 +1,8 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { API_ENDPOINTS } from '@/global/globalApi'
-import { OPDAlert, OPDAlertCardData, OPDFilter } from './TYPE'
-import { getAudioCtx, playOPDBeep } from './audio'
+import { OPDAlert, OPDAlertCardData, OPDFilter, OPDSnapshot } from './TYPE'
+import { audioRunning, getAudioCtx, playOPDBeep, subscribeAudio } from './audio'
 
 // alertUntil  = เวลาที่หยุดกระพริบ + เสียง (0 = ไม่กระพริบ)
 // recentUntil = เวลาที่หลุดจากคอลัมน์ "เพิ่งครบรอบ" (0 = ไม่อยู่ในคอลัมน์นั้น)
@@ -18,28 +18,49 @@ function parseDurationMs(s: string | undefined, fallback: number): number {
 const ALERT_MS = parseDurationMs(process.env.NEXT_PUBLIC_TIME_CARD, 60_000)
 const RECENT_MS = parseDurationMs(process.env.NEXT_PUBLIC_RECENT_HOLD, 600_000)
 
+// จำ filter + เสียงไว้ในเครื่อง (localStorage) — refresh/รีบูตจอแล้วกลับมาเป็นค่าเดิม
+const KEY_FILTER = 'opd.filter'
+const KEY_SOUND = 'opd.sound'
+const prefListeners = new Set<() => void>()
+const subscribePref = (cb: () => void) => { prefListeners.add(cb); return () => { prefListeners.delete(cb) } }
+function setPref(key: string, value: string) {
+  localStorage.setItem(key, value)
+  prefListeners.forEach((cb) => cb())
+}
+function savedFilter(): OPDFilter {
+  const f = localStorage.getItem(KEY_FILTER)
+  return f === 'ncd' || f === 'general' ? f : 'all'
+}
+const savedSound = () => localStorage.getItem(KEY_SOUND) === '1'
+
+function matchFilter(a: OPDAlert, f: OPDFilter) {
+  return f === 'all' || (f === 'ncd' ? a.is_ncd : a.is_general)
+}
+
 export function useOPDAlert() {
   const [alerts, setAlerts] = useState<OPDAlertCardData[]>([]) // ทุกราย เรียงตามเวลาเปิดบัตร
   const [recent, setRecent] = useState<OPDAlertCardData[]>([]) // เพิ่งครบรอบ ตัวใหม่สุดอยู่บน
   const [connected, setConnected] = useState(false)
-  const [soundOn, setSoundOn] = useState(false)
-  const [filter, setFilterState] = useState<OPDFilter>('all')
-  const filterRef = useRef<OPDFilter>('all')
+  const [dbOk, setDbOk] = useState(true)
+  const [checkedAt, setCheckedAt] = useState('')
+  const filter = useSyncExternalStore(subscribePref, savedFilter, () => 'all' as OPDFilter)
+  const soundOn = useSyncExternalStore(subscribePref, savedSound, () => false)
+  const audioOk = useSyncExternalStore(subscribeAudio, audioRunning, () => true)
+  const soundBlocked = soundOn && !audioOk // เปิดเสียงไว้แต่ browser ยังไม่อนุญาต
 
   const localAlerts = useRef<Map<string, OPDAlertLocal>>(new Map())
   const esRef = useRef<EventSource | null>(null)
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const beepRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const destroyed = useRef(false)
-  const soundOnRef = useRef(false)
 
   // sync localAlerts → state + เสียงดังเฉพาะตอนมี card กระพริบ
   function sync() {
     const now = Date.now()
     // กรองตาม filter ก่อน — ทั้ง card และเสียงใช้เฉพาะรายที่ผ่าน filter
-    const f = filterRef.current
+    const f = savedFilter()
     const locals = Array.from(localAlerts.current.values())
-      .filter((a) => f === 'all' || (f === 'ncd') === a.is_ncd)
+      .filter((a) => matchFilter(a, f))
     // คอลัมน์ "รอทั้งหมด" ไม่กระพริบ — กระพริบเฉพาะคอลัมน์ "เพิ่งครบรอบ" จะได้ไม่ต้องเลื่อนหา
     setAlerts(locals.map((a) => ({ ...a, blinking: false })))
     setRecent(
@@ -49,7 +70,7 @@ export function useOPDAlert() {
         .map((a) => ({ ...a, blinking: a.alertUntil > now })),
     )
 
-    const shouldBeep = soundOnRef.current && locals.some((a) => a.alertUntil > now)
+    const shouldBeep = savedSound() && locals.some((a) => a.alertUntil > now)
     if (shouldBeep && !beepRef.current) {
       playOPDBeep()
       beepRef.current = setInterval(playOPDBeep, 3000)
@@ -62,16 +83,28 @@ export function useOPDAlert() {
   function toggleSound() {
     const ctx = getAudioCtx()
     if (ctx.state === 'suspended') ctx.resume()
-    soundOnRef.current = !soundOnRef.current
-    setSoundOn(soundOnRef.current)
+    setPref(KEY_SOUND, savedSound() ? '0' : '1')
     sync()
   }
 
   function setFilter(f: OPDFilter) {
-    filterRef.current = f
-    setFilterState(f)
+    setPref(KEY_FILTER, f)
     sync()
   }
+
+  // เสียงที่จำไว้ว่าเปิด: browser ไม่ให้เล่นเสียงก่อนมีคนแตะหน้าจอ
+  // → ลองเปิดเอง ถ้าไม่ได้จอจะขึ้นแถบเตือน แล้วแตะ/กดปุ่มครั้งแรกตรงไหนก็ได้เสียงจะกลับมา
+  useEffect(() => {
+    if (!soundOn) return
+    const unlock = () => { getAudioCtx().resume().catch(() => {}) }
+    unlock()
+    document.addEventListener('pointerdown', unlock)
+    document.addEventListener('keydown', unlock)
+    return () => {
+      document.removeEventListener('pointerdown', unlock)
+      document.removeEventListener('keydown', unlock)
+    }
+  }, [soundOn])
 
   // SSE connection
   useEffect(() => {
@@ -90,7 +123,10 @@ export function useOPDAlert() {
         if (!e.data || e.data.trim() === '') return
         try {
           // backend ส่ง card ที่ active ทั้งหมด — vn ที่ไม่อยู่ในรายการ = ลบ card
-          const list: OPDAlert[] = JSON.parse(e.data) ?? []
+          const snap: OPDSnapshot = JSON.parse(e.data)
+          const list = snap.alerts ?? []
+          setDbOk(snap.db_ok)
+          setCheckedAt(snap.checked_at)
           const now = Date.now()
           const next = new Map<string, OPDAlertLocal>()
           list.forEach((a) => {
@@ -146,5 +182,5 @@ export function useOPDAlert() {
     return () => clearInterval(timer)
   }, [])
 
-  return { alerts, recent, connected, soundOn, toggleSound, filter, setFilter }
+  return { alerts, recent, connected, dbOk, checkedAt, soundOn, soundBlocked, toggleSound, filter, setFilter }
 }

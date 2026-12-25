@@ -6,6 +6,8 @@ COPY . .
 RUN go build -o server .
 
 FROM alpine:latest
+RUN apk add --no-cache tzdata
+ENV TZ=Asia/Bangkok
 WORKDIR /app
 COPY --from=builder /app/server .
 EXPOSE 8083

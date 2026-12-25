@@ -17,6 +17,11 @@ export default function OPDAlertCard({ alert }: { alert: OPDAlertCardData }) {
                 NCD
               </span>
             )}
+            {alert.is_general && (
+              <span className="w-fit rounded-full bg-sky-500 px-3 py-0.5 text-xs font-bold text-white">
+                OPD ทั่วไป
+              </span>
+            )}
           </div>
           <p className="text-xl font-bold text-gray-900">{alert.full_name}</p>
           <p className="text-sm text-gray-500">

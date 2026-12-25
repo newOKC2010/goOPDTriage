@@ -1,11 +1,10 @@
 package opd
 
 import (
-	"fmt"
 	"log"
-	"regexp"
-	"strings"
 	"time"
+
+	"github.com/lib/pq"
 
 	"opd/controller/utils"
 	conn "opd/database"
@@ -19,7 +18,8 @@ func EnsureMonitorTable() {
 			vn             VARCHAR(20) NOT NULL UNIQUE,
 			hn             VARCHAR(20) NOT NULL,
 			is_ncd         BOOLEAN,
-			clinic         VARCHAR(5),
+			is_general     BOOLEAN,
+			clinic         VARCHAR(50),
 			reg_at         TIMESTAMP NOT NULL,
 			appt_time      TIME,
 			first_alert_at TIMESTAMP,
@@ -42,12 +42,14 @@ func EnsureMonitorTable() {
 func migrateMonitorTable() {
 	stmts := []string{
 		`ALTER TABLE opd_wait_monitor ADD COLUMN IF NOT EXISTS is_ncd BOOLEAN`,
-		`ALTER TABLE opd_wait_monitor ADD COLUMN IF NOT EXISTS clinic VARCHAR(5)`,
-		// เติม clinic ให้ row เก่าจากใบนัด (visit_vn หรือ hn+nextdate)
-		`UPDATE opd_wait_monitor m SET clinic = a.clinic
-		 FROM oapp a
-		 WHERE m.clinic IS NULL
-		   AND (a.visit_vn = m.vn OR (a.hn = m.hn AND a.nextdate = m.reg_at::date))`,
+		`ALTER TABLE opd_wait_monitor ADD COLUMN IF NOT EXISTS is_general BOOLEAN`,
+		`ALTER TABLE opd_wait_monitor ADD COLUMN IF NOT EXISTS clinic VARCHAR(50)`,
+		`ALTER TABLE opd_wait_monitor ALTER COLUMN clinic TYPE VARCHAR(50)`,
+		// เติม clinic ให้ row เก่าจากใบนัดทุกใบของวันนั้น (visit_vn หรือ hn+nextdate)
+		`UPDATE opd_wait_monitor m SET clinic = (
+			SELECT STRING_AGG(DISTINCT a.clinic::TEXT, ',') FROM oapp a
+			WHERE a.visit_vn = m.vn OR (a.hn = m.hn AND a.nextdate = m.reg_at::date)
+		 ) WHERE m.clinic IS NULL`,
 		`ALTER TABLE opd_wait_monitor DROP COLUMN IF EXISTS full_name`,
 	}
 	for _, q := range stmts {
@@ -55,33 +57,29 @@ func migrateMonitorTable() {
 			log.Fatalf("[OPD] ALTER opd_wait_monitor ไม่สำเร็จ: %v", err)
 		}
 	}
-	// เติม is_ncd ตามรหัส clinic ใน env (รหัสเป็นตัวเลข/ตัวอักษรเท่านั้น)
-	codes := []string{}
-	ok := regexp.MustCompile(`^[A-Za-z0-9]+$`)
-	for c := range utils.NCDClinics {
-		if ok.MatchString(c) {
-			codes = append(codes, fmt.Sprintf("'%s'", c))
+	// เติม is_ncd / is_general ให้ row เก่าตามรหัส clinic ใน env
+	for col, set := range map[string]map[string]bool{"is_ncd": utils.NCDClinics, "is_general": utils.GeneralClinics} {
+		codes := []string{}
+		for c := range set {
+			codes = append(codes, c)
 		}
-	}
-	if len(codes) > 0 {
-		if _, err := conn.Db.Exec(fmt.Sprintf(
-			`UPDATE opd_wait_monitor SET is_ncd = clinic IN (%s) WHERE is_ncd IS NULL AND clinic IS NOT NULL`,
-			strings.Join(codes, ","))); err != nil {
-			log.Fatalf("[OPD] backfill is_ncd ไม่สำเร็จ: %v", err)
+		if _, err := conn.Db.Exec(`UPDATE opd_wait_monitor SET `+col+` = string_to_array(clinic, ',') && $1::TEXT[]
+			WHERE `+col+` IS NULL AND clinic IS NOT NULL`, pq.Array(codes)); err != nil {
+			log.Fatalf("[OPD] backfill %s ไม่สำเร็จ: %v", col, err)
 		}
 	}
 }
 
 // RecordAlert upsert vn ที่ถึงรอบแจ้ง (นับ alert_count ไว้ดูว่าโดนเตือนกี่รอบ)
-func RecordAlert(vn, hn string, clinic *string, isNCD bool, regAt time.Time, apptTime *time.Time) {
+func RecordAlert(vn, hn, clinics string, isNCD, isGeneral bool, regAt time.Time, apptTime *time.Time) {
 	_, err := conn.Db.Exec(`
-		INSERT INTO opd_wait_monitor (vn, hn, clinic, is_ncd, reg_at, appt_time, first_alert_at, last_alert_at, alert_count)
-		VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW(), 1)
+		INSERT INTO opd_wait_monitor (vn, hn, clinic, is_ncd, is_general, reg_at, appt_time, first_alert_at, last_alert_at, alert_count)
+		VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, NOW(), NOW(), 1)
 		ON CONFLICT (vn) DO UPDATE SET
 			last_alert_at = NOW(),
 			alert_count   = opd_wait_monitor.alert_count + 1,
 			status        = 'T'
-	`, vn, hn, clinic, isNCD, regAt, apptTime)
+	`, vn, hn, clinics, isNCD, isGeneral, regAt, apptTime)
 	if err != nil {
 		log.Printf("[OPD] RecordAlert vn=%s error: %v", vn, err)
 	}
