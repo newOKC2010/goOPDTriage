@@ -4,17 +4,17 @@ import { useOPDAlert } from './useOPDAlert'
 import OPDAlertCard from './OPDAlertCard'
 
 export default function OPDMonitor() {
-  const { alerts, connected, soundOn, toggleSound } = useOPDAlert()
-  const listRef = useRef<HTMLDivElement>(null)
+  const { alerts, recent, connected, soundOn, toggleSound } = useOPDAlert()
+  const recentRef = useRef<HTMLDivElement>(null)
   const prevBlinking = useRef<Set<string>>(new Set())
 
-  // เมื่อมี card ใหม่เริ่มกระพริบ → เลื่อนจอขึ้นบนสุดให้เห็นทันที
+  // เมื่อมี card ใหม่เริ่มกระพริบ → เลื่อนคอลัมน์ "เพิ่งครบรอบ" ขึ้นบนสุดให้เห็นทันที
   useEffect(() => {
-    const nowBlinking = new Set(alerts.filter((a) => a.blinking).map((a) => a.vn))
+    const nowBlinking = new Set(recent.filter((a) => a.blinking).map((a) => a.vn))
     const hasNew = [...nowBlinking].some((vn) => !prevBlinking.current.has(vn))
-    if (hasNew) listRef.current?.scrollTo({ top: 0 })
+    if (hasNew) recentRef.current?.scrollTo({ top: 0 })
     prevBlinking.current = nowBlinking
-  }, [alerts])
+  }, [recent])
 
   return (
     <div className="min-h-screen bg-gray-100 p-4">
@@ -53,23 +53,44 @@ export default function OPDMonitor() {
         </div>
       </div>
 
-      {/* Alert list */}
-      <div ref={listRef} className="flex flex-col gap-2 h-[calc(100vh-100px)] overflow-y-auto">
-        <div className="flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2">
-          <h2 className="text-base font-bold text-white">⏰ คนไข้นัดรอคัดกรองเกินกำหนด</h2>
-          <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-bold text-amber-600">
-            {alerts.length} ราย
-          </span>
-        </div>
-        {alerts.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-2xl bg-white shadow-sm">
-            <p className="text-xl text-gray-400">ไม่มีคนไข้นัดรอคัดกรองเกินกำหนด</p>
+      <div className="grid grid-cols-2 gap-3">
+        {/* ซ้าย: เพิ่งครบรอบ — ตัวใหม่สุดอยู่บน กระพริบ + เสียง แล้วค้างไว้ตาม NEXT_PUBLIC_RECENT_HOLD */}
+        <div ref={recentRef} className="flex flex-col gap-2 h-[calc(100vh-100px)] overflow-y-auto">
+          <div className="sticky top-0 z-10 flex items-center gap-2 rounded-xl bg-red-500 px-4 py-2">
+            <h2 className="text-base font-bold text-white">🔔 เพิ่งครบรอบ</h2>
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-bold text-red-600">
+              {recent.length} ราย
+            </span>
           </div>
-        ) : (
-          alerts.map((a) => (
-            <OPDAlertCard key={a.vn} alert={a} />
-          ))
-        )}
+          {recent.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-2xl bg-white shadow-sm">
+              <p className="text-xl text-gray-400">ยังไม่มีรายที่เพิ่งครบรอบ</p>
+            </div>
+          ) : (
+            recent.map((a) => (
+              <OPDAlertCard key={a.vn} alert={a} />
+            ))
+          )}
+        </div>
+
+        {/* ขวา: รอทั้งหมด — เรียงตามเวลาเปิดบัตร ไม่กระโดด */}
+        <div className="flex flex-col gap-2 h-[calc(100vh-100px)] overflow-y-auto">
+          <div className="sticky top-0 z-10 flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2">
+            <h2 className="text-base font-bold text-white">⏰ รอคัดกรองเกินกำหนดทั้งหมด</h2>
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-bold text-amber-600">
+              {alerts.length} ราย
+            </span>
+          </div>
+          {alerts.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-2xl bg-white shadow-sm">
+              <p className="text-xl text-gray-400">ไม่มีคนไข้นัดรอคัดกรองเกินกำหนด</p>
+            </div>
+          ) : (
+            alerts.map((a) => (
+              <OPDAlertCard key={a.vn} alert={a} />
+            ))
+          )}
+        </div>
       </div>
     </div>
   )

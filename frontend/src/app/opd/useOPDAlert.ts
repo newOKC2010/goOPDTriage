@@ -4,19 +4,23 @@ import { API_ENDPOINTS } from '@/global/globalApi'
 import { OPDAlert, OPDAlertCardData } from './TYPE'
 import { getAudioCtx, playOPDBeep } from './audio'
 
-// alertUntil = เวลาที่หยุดกระพริบ + เสียง (0 = card ค้างนิ่ง)
-type OPDAlertLocal = OPDAlert & { alertUntil: number }
+// alertUntil  = เวลาที่หยุดกระพริบ + เสียง (0 = ไม่กระพริบ)
+// recentUntil = เวลาที่หลุดจากคอลัมน์ "เพิ่งครบรอบ" (0 = ไม่อยู่ในคอลัมน์นั้น)
+// alertedAt   = เวลาที่ถึงรอบแจ้งล่าสุด ใช้เรียงตัวใหม่สุดขึ้นบน
+type OPDAlertLocal = OPDAlert & { alertUntil: number; recentUntil: number; alertedAt: number }
 
-function parseDurationMs(s?: string): number {
-  if (!s) return 60_000
+function parseDurationMs(s: string | undefined, fallback: number): number {
+  if (!s) return fallback
   const n = parseInt(s)
-  if (isNaN(n)) return 60_000
+  if (isNaN(n)) return fallback
   return s.endsWith('s') ? n * 1_000 : n * 60_000
 }
-const ALERT_MS = parseDurationMs(process.env.NEXT_PUBLIC_TIME_CARD)
+const ALERT_MS = parseDurationMs(process.env.NEXT_PUBLIC_TIME_CARD, 60_000)
+const RECENT_MS = parseDurationMs(process.env.NEXT_PUBLIC_RECENT_HOLD, 600_000)
 
 export function useOPDAlert() {
-  const [alerts, setAlerts] = useState<OPDAlertCardData[]>([])
+  const [alerts, setAlerts] = useState<OPDAlertCardData[]>([]) // ทุกราย เรียงตามเวลาเปิดบัตร
+  const [recent, setRecent] = useState<OPDAlertCardData[]>([]) // เพิ่งครบรอบ ตัวใหม่สุดอยู่บน
   const [connected, setConnected] = useState(false)
   const [soundOn, setSoundOn] = useState(false)
 
@@ -27,18 +31,20 @@ export function useOPDAlert() {
   const destroyed = useRef(false)
   const soundOnRef = useRef(false)
 
-  // sync localAlerts → alerts state + เสียงดังเฉพาะตอนมี card กระพริบ
+  // sync localAlerts → state + เสียงดังเฉพาะตอนมี card กระพริบ
   function sync() {
     const now = Date.now()
-    const list = Array.from(localAlerts.current.values(), ({ alertUntil, ...a }) => ({
-      ...a,
-      blinking: alertUntil > now,
-    }))
-    // card ที่กำลังแจ้ง (กระพริบ) ขึ้นบนสุดเสมอ ที่เหลือเรียงตาม backend
-    list.sort((a, b) => Number(b.blinking) - Number(a.blinking))
-    setAlerts(list)
+    const locals = Array.from(localAlerts.current.values())
+    // คอลัมน์ "รอทั้งหมด" ไม่กระพริบ — กระพริบเฉพาะคอลัมน์ "เพิ่งครบรอบ" จะได้ไม่ต้องเลื่อนหา
+    setAlerts(locals.map((a) => ({ ...a, blinking: false })))
+    setRecent(
+      locals
+        .filter((a) => a.recentUntil > now)
+        .sort((a, b) => b.alertedAt - a.alertedAt)
+        .map((a) => ({ ...a, blinking: a.alertUntil > now })),
+    )
 
-    const shouldBeep = soundOnRef.current && list.some((a) => a.blinking)
+    const shouldBeep = soundOnRef.current && locals.some((a) => a.alertUntil > now)
     if (shouldBeep && !beepRef.current) {
       playOPDBeep()
       beepRef.current = setInterval(playOPDBeep, 3000)
@@ -81,6 +87,8 @@ export function useOPDAlert() {
             next.set(a.vn, {
               ...a,
               alertUntil: a.alert ? now + ALERT_MS : (prev?.alertUntil ?? 0),
+              recentUntil: a.alert ? now + RECENT_MS : (prev?.recentUntil ?? 0),
+              alertedAt: a.alert ? now : (prev?.alertedAt ?? 0),
             })
           })
           localAlerts.current = next
@@ -107,7 +115,7 @@ export function useOPDAlert() {
     }
   }, [])
 
-  // ครบเวลา NEXT_PUBLIC_TIME_CARD → หยุดกระพริบ + เสียง แต่ card ยังแสดงค้างไว้
+  // ครบ NEXT_PUBLIC_TIME_CARD → หยุดกระพริบ + เสียง / ครบ NEXT_PUBLIC_RECENT_HOLD → หลุดคอลัมน์เพิ่งครบรอบ
   useEffect(() => {
     const timer = setInterval(() => {
       const now = Date.now()
@@ -117,11 +125,15 @@ export function useOPDAlert() {
           a.alertUntil = 0
           changed = true
         }
+        if (a.recentUntil && a.recentUntil <= now) {
+          a.recentUntil = 0
+          changed = true
+        }
       })
       if (changed) sync()
     }, 1000)
     return () => clearInterval(timer)
   }, [])
 
-  return { alerts, connected, soundOn, toggleSound }
+  return { alerts, recent, connected, soundOn, toggleSound }
 }

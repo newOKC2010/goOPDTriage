@@ -15,6 +15,7 @@ type OPDAlert struct {
 	ApptTime     string `json:"appt_time"` // เวลานัดไว้ (oapp.nexttime)
 	ElapsedMin   int    `json:"elapsed_min"`
 	ThresholdMin int    `json:"threshold_min"`
+	Round        int    `json:"round"` // เกิน threshold มาแล้วกี่รอบ (40m: รอ 160 นาที = รอบ 4)
 	Message      string `json:"message"`
 	Alert        bool   `json:"alert"` // true = ถึงรอบแจ้งเตือน (กระพริบ + เสียง)
 	Alerted      bool   `json:"-"`     // เคยแจ้งเตือนแล้ว
