@@ -10,5 +10,5 @@ WORKDIR /app
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
-EXPOSE 3002
+EXPOSE 3003
 CMD ["bun", "run", "start"]

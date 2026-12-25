@@ -16,7 +16,7 @@ services:
     container_name: opd-container-frontend
     env_file: ./frontend/.env
     ports:
-      - "3002:3002"
+      - "3003:3003"
     depends_on:
       - backend
     restart: unless-stopped
