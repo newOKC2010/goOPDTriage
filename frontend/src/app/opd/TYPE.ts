@@ -13,6 +13,9 @@ export interface OPDAlert {
   alert: boolean // true = ถึงรอบแจ้งเตือน (กระพริบ + เสียง)
 }
 
+// filter หน้าจอ: ทั้งหมด / เฉพาะ NCD / เฉพาะ OPD ทั่วไป (มีผลกับ card และเสียง)
+export type OPDFilter = 'all' | 'ncd' | 'general'
+
 // card ที่แสดงบนจอ: blinking = กำลังกระพริบ + เสียง
 export type OPDAlertCardData = OPDAlert & { blinking: boolean }
 

@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { API_ENDPOINTS } from '@/global/globalApi'
-import { OPDAlert, OPDAlertCardData } from './TYPE'
+import { OPDAlert, OPDAlertCardData, OPDFilter } from './TYPE'
 import { getAudioCtx, playOPDBeep } from './audio'
 
 // alertUntil  = เวลาที่หยุดกระพริบ + เสียง (0 = ไม่กระพริบ)
@@ -23,6 +23,8 @@ export function useOPDAlert() {
   const [recent, setRecent] = useState<OPDAlertCardData[]>([]) // เพิ่งครบรอบ ตัวใหม่สุดอยู่บน
   const [connected, setConnected] = useState(false)
   const [soundOn, setSoundOn] = useState(false)
+  const [filter, setFilterState] = useState<OPDFilter>('all')
+  const filterRef = useRef<OPDFilter>('all')
 
   const localAlerts = useRef<Map<string, OPDAlertLocal>>(new Map())
   const esRef = useRef<EventSource | null>(null)
@@ -34,7 +36,10 @@ export function useOPDAlert() {
   // sync localAlerts → state + เสียงดังเฉพาะตอนมี card กระพริบ
   function sync() {
     const now = Date.now()
+    // กรองตาม filter ก่อน — ทั้ง card และเสียงใช้เฉพาะรายที่ผ่าน filter
+    const f = filterRef.current
     const locals = Array.from(localAlerts.current.values())
+      .filter((a) => f === 'all' || (f === 'ncd') === a.is_ncd)
     // คอลัมน์ "รอทั้งหมด" ไม่กระพริบ — กระพริบเฉพาะคอลัมน์ "เพิ่งครบรอบ" จะได้ไม่ต้องเลื่อนหา
     setAlerts(locals.map((a) => ({ ...a, blinking: false })))
     setRecent(
@@ -59,6 +64,12 @@ export function useOPDAlert() {
     if (ctx.state === 'suspended') ctx.resume()
     soundOnRef.current = !soundOnRef.current
     setSoundOn(soundOnRef.current)
+    sync()
+  }
+
+  function setFilter(f: OPDFilter) {
+    filterRef.current = f
+    setFilterState(f)
     sync()
   }
 
@@ -135,5 +146,5 @@ export function useOPDAlert() {
     return () => clearInterval(timer)
   }, [])
 
-  return { alerts, recent, connected, soundOn, toggleSound }
+  return { alerts, recent, connected, soundOn, toggleSound, filter, setFilter }
 }
