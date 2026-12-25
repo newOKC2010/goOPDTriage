@@ -7,6 +7,8 @@ export interface OPDAlert {
   elapsed_min: number
   threshold_min: number
   round: number       // เกิน threshold มาแล้วกี่รอบ
+  is_ncd: boolean     // นัดคลินิก NCD (เบาหวาน/ความดัน/ไต/warfarin)
+  clinic_name: string
   message: string
   alert: boolean // true = ถึงรอบแจ้งเตือน (กระพริบ + เสียง)
 }

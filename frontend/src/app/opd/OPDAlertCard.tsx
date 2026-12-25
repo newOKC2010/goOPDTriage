@@ -8,14 +8,22 @@ export default function OPDAlertCard({ alert }: { alert: OPDAlertCardData }) {
       <div className="flex items-center justify-between gap-3">
         {/* ซ้าย: รอบ + ชื่อ + HN + นัด/เปิดบัตร */}
         <div className="flex flex-col gap-0.5">
-          <span className={`w-fit rounded-full px-3 py-0.5 text-xs font-bold text-white ${color.badge}`}>
-            รอบที่ {alert.round}
-          </span>
+          <div className="flex gap-1.5">
+            <span className={`w-fit rounded-full px-3 py-0.5 text-xs font-bold text-white ${color.badge}`}>
+              รอบที่ {alert.round}
+            </span>
+            {alert.is_ncd && (
+              <span className="w-fit rounded-full bg-purple-500 px-3 py-0.5 text-xs font-bold text-white">
+                NCD
+              </span>
+            )}
+          </div>
           <p className="text-xl font-bold text-gray-900">{alert.full_name}</p>
           <p className="text-sm text-gray-500">
             HN: {alert.hn}
             {alert.appt_time && <> &nbsp;|&nbsp; นัด: {alert.appt_time} น.</>}
             &nbsp;|&nbsp; เปิดบัตร: {alert.reg_time} น.
+            {alert.clinic_name && <> &nbsp;|&nbsp; {alert.clinic_name}</>}
           </p>
         </div>
 

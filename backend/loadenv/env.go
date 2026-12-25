@@ -46,6 +46,22 @@ func LoadWaitThreshold() time.Duration {
 	return 40 * time.Minute
 }
 
+// LoadNCDClinics อ่าน OPD_NCD_CLINICS รหัส clinic ที่นับเป็น NCD (คั่นด้วย ,)
+// default: เบาหวาน 001, ความดัน 002, ไต 027/047/048/057, warfarin 028
+func LoadNCDClinics() map[string]bool {
+	s := strings.TrimSpace(os.Getenv("OPD_NCD_CLINICS"))
+	if s == "" {
+		s = "001,002,027,028,047,048,057"
+	}
+	set := map[string]bool{}
+	for _, c := range strings.Split(s, ",") {
+		if c = strings.TrimSpace(c); c != "" {
+			set[c] = true
+		}
+	}
+	return set
+}
+
 func LoadCORS() CORS {
 	credentials, _ := strconv.ParseBool(os.Getenv("CORS_CREDENTIALS"))
 	return CORS{

@@ -1,12 +1,25 @@
 'use client'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useOPDAlert } from './useOPDAlert'
 import OPDAlertCard from './OPDAlertCard'
 
+type Filter = 'all' | 'ncd' | 'general'
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'ทั้งหมด' },
+  { key: 'ncd', label: 'NCD' },
+  { key: 'general', label: 'OPD ทั่วไป' },
+]
+
 export default function OPDMonitor() {
   const { alerts, recent, connected, soundOn, toggleSound } = useOPDAlert()
+  const [filter, setFilter] = useState<Filter>('all')
   const recentRef = useRef<HTMLDivElement>(null)
   const prevBlinking = useRef<Set<string>>(new Set())
+
+  const match = (a: { is_ncd: boolean }) =>
+    filter === 'all' || (filter === 'ncd') === a.is_ncd
+  const recentFiltered = recent.filter(match)
+  const alertsFiltered = alerts.filter(match)
 
   // เมื่อมี card ใหม่เริ่มกระพริบ → เลื่อนคอลัมน์ "เพิ่งครบรอบ" ขึ้นบนสุดให้เห็นทันที
   useEffect(() => {
@@ -25,6 +38,23 @@ export default function OPDMonitor() {
           <p className="text-sm text-gray-500">คนไข้นัดรอคัดกรองเกินกำหนด</p>
         </div>
         <div className="flex items-center gap-2">
+          {/* filter NCD / OPD ทั่วไป */}
+          <div className="flex overflow-hidden rounded-xl shadow-sm">
+            {FILTERS.map((f) => (
+              <button
+                key={f.key}
+                onClick={() => setFilter(f.key)}
+                className={`px-4 py-2 text-sm font-bold transition-colors ${
+                  filter === f.key
+                    ? f.key === 'ncd' ? 'bg-purple-500 text-white' : 'bg-amber-500 text-white'
+                    : 'bg-white text-gray-500 hover:bg-gray-50'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
           {/* ปุ่มเสียง */}
           <button
             onClick={toggleSound}
@@ -59,15 +89,15 @@ export default function OPDMonitor() {
           <div className="sticky top-0 z-10 flex items-center gap-2 rounded-xl bg-red-500 px-4 py-2">
             <h2 className="text-base font-bold text-white">🔔 เพิ่งครบรอบ</h2>
             <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-bold text-red-600">
-              {recent.length} ราย
+              {recentFiltered.length} ราย
             </span>
           </div>
-          {recent.length === 0 ? (
+          {recentFiltered.length === 0 ? (
             <div className="flex flex-1 items-center justify-center rounded-2xl bg-white shadow-sm">
               <p className="text-xl text-gray-400">ยังไม่มีรายที่เพิ่งครบรอบ</p>
             </div>
           ) : (
-            recent.map((a) => (
+            recentFiltered.map((a) => (
               <OPDAlertCard key={a.vn} alert={a} />
             ))
           )}
@@ -78,15 +108,15 @@ export default function OPDMonitor() {
           <div className="sticky top-0 z-10 flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2">
             <h2 className="text-base font-bold text-white">⏰ รอคัดกรองเกินกำหนดทั้งหมด</h2>
             <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-bold text-amber-600">
-              {alerts.length} ราย
+              {alertsFiltered.length} ราย
             </span>
           </div>
-          {alerts.length === 0 ? (
+          {alertsFiltered.length === 0 ? (
             <div className="flex flex-1 items-center justify-center rounded-2xl bg-white shadow-sm">
               <p className="text-xl text-gray-400">ไม่มีคนไข้นัดรอคัดกรองเกินกำหนด</p>
             </div>
           ) : (
-            alerts.map((a) => (
+            alertsFiltered.map((a) => (
               <OPDAlertCard key={a.vn} alert={a} />
             ))
           )}
