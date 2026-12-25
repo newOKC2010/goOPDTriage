@@ -1,0 +1,108 @@
+package opd
+
+import (
+	"opd/controller/utils"
+	conn "opd/database"
+)
+
+// GetPendingOPDWait ดึง visit วันนี้ที่ "มาตามนัด" (oapp) แต่ยังไม่ถูกคัดกรอง
+// marker คัดกรอง: opdscreen_bp หรือ ovst_service_time 'OPD-SCREEN'
+// ตัดเคส ER (er_regist) ออก และ hn เดียวหลาย visit เอา vn แรกสุดของวัน
+func GetPendingOPDWait() ([]utils.PendingWait, error) {
+	db := conn.Db
+	query := `
+		SELECT
+			o.vn,
+			o.hn,
+			CONCAT(pt.pname, pt.fname, ' ', pt.lname) AS full_name,
+			(o.vstdate + o.vsttime) AS reg_at,
+			ap.nexttime,
+			FLOOR(EXTRACT(EPOCH FROM (NOW() - (o.vstdate + o.vsttime))) / 60)::INT AS elapsed_min,
+			COALESCE(FLOOR(EXTRACT(EPOCH FROM (m.last_alert_at - (o.vstdate + o.vsttime))) / 60)::INT, 0) AS last_alert_min,
+			(m.last_alert_at IS NOT NULL) AS alerted
+		FROM ovst o
+		JOIN patient pt ON pt.hn = o.hn
+		JOIN LATERAL (
+			SELECT a.nexttime
+			FROM oapp a
+			WHERE a.visit_vn = o.vn
+			   OR (a.hn = o.hn AND a.nextdate = o.vstdate)
+			ORDER BY (a.visit_vn = o.vn) DESC, a.nexttime
+			LIMIT 1
+		) ap ON true
+		LEFT JOIN opd_wait_monitor m ON m.vn = o.vn AND m.status = 'T'
+		WHERE o.vstdate = CURRENT_DATE
+			AND o.vn = (SELECT MIN(o2.vn) FROM ovst o2 WHERE o2.hn = o.hn AND o2.vstdate = o.vstdate)
+			AND NOT EXISTS (SELECT 1 FROM er_regist e WHERE e.vn = o.vn)
+			AND NOT EXISTS (SELECT 1 FROM opdscreen_bp b WHERE b.vn = o.vn)
+			AND NOT EXISTS (
+				SELECT 1 FROM ovst_service_time s
+				WHERE s.vn = o.vn
+				  AND s.ovst_service_time_type_code = 'OPD-SCREEN'
+				  AND s.service_begin_datetime IS NOT NULL
+			)
+			-- visit เดินหน้าไปแล้ว (พบหมอ/ลง dx) = ไม่ใช่เคสรอคัดกรองอีกต่อไป
+			AND NOT EXISTS (SELECT 1 FROM ovstdiag d WHERE d.vn = o.vn)
+			AND NOT EXISTS (
+				SELECT 1 FROM ovst_service_time s2
+				WHERE s2.vn = o.vn
+				  AND s2.ovst_service_time_type_code = 'OPD-DOCTOR'
+				  AND s2.service_begin_datetime IS NOT NULL
+			)
+		ORDER BY o.vsttime
+	`
+	rows, err := db.Query(query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []utils.PendingWait
+	for rows.Next() {
+		var p utils.PendingWait
+		if err := rows.Scan(
+			&p.Alert.VN, &p.Alert.HN, &p.Alert.FullName,
+			&p.RegAt, &p.ApptAt, &p.Alert.ElapsedMin,
+			&p.Alert.LastAlertMin, &p.Alert.Alerted,
+		); err != nil {
+			return nil, err
+		}
+		p.Alert.RegTime = p.RegAt.Format("15:04:05")
+		if p.ApptAt != nil {
+			p.Alert.ApptTime = p.ApptAt.Format("15:04")
+		}
+		list = append(list, p)
+	}
+	return list, rows.Err()
+}
+
+// GetWaitHistory ดึง log เวลารอจาก opd_wait_monitor ย้อนหลัง N วัน
+func GetWaitHistory(days int) ([]utils.OPDWaitHistory, error) {
+	db := conn.Db
+	rows, err := db.Query(`
+		SELECT vn, hn, reg_at::TEXT, appt_time::TEXT,
+			first_alert_at::TEXT, screened_at::TEXT,
+			wait_min, alert_count, status
+		FROM opd_wait_monitor
+		WHERE reg_at >= CURRENT_DATE - ($1 * INTERVAL '1 day')
+		ORDER BY reg_at DESC
+	`, days)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []utils.OPDWaitHistory
+	for rows.Next() {
+		var h utils.OPDWaitHistory
+		if err := rows.Scan(
+			&h.VN, &h.HN, &h.RegAt, &h.ApptTime,
+			&h.FirstAlertAt, &h.ScreenedAt,
+			&h.WaitMin, &h.AlertCount, &h.Status,
+		); err != nil {
+			return nil, err
+		}
+		list = append(list, h)
+	}
+	return list, rows.Err()
+}
