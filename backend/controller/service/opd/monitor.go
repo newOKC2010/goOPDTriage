@@ -14,6 +14,7 @@ func EnsureMonitorTable() {
 			id             SERIAL PRIMARY KEY,
 			vn             VARCHAR(20) NOT NULL UNIQUE,
 			hn             VARCHAR(20) NOT NULL,
+			full_name      VARCHAR(100),
 			reg_at         TIMESTAMP NOT NULL,
 			appt_time      TIME,
 			first_alert_at TIMESTAMP,
@@ -29,18 +30,23 @@ func EnsureMonitorTable() {
 		log.Fatalf("[OPD] สร้างตาราง opd_wait_monitor ไม่สำเร็จ: %v", err)
 	}
 	log.Println("[OPD] table opd_wait_monitor ✓")
+
+	// เพิ่ม column ให้ตารางที่สร้างไปแล้ว
+	if _, err := conn.Db.Exec(`ALTER TABLE opd_wait_monitor ADD COLUMN IF NOT EXISTS full_name VARCHAR(100)`); err != nil {
+		log.Fatalf("[OPD] ALTER opd_wait_monitor ไม่สำเร็จ: %v", err)
+	}
 }
 
 // RecordAlert upsert vn ที่ถึงรอบแจ้ง (นับ alert_count ไว้ดูว่าโดนเตือนกี่รอบ)
-func RecordAlert(vn, hn string, regAt time.Time, apptTime *time.Time) {
+func RecordAlert(vn, hn, fullName string, regAt time.Time, apptTime *time.Time) {
 	_, err := conn.Db.Exec(`
-		INSERT INTO opd_wait_monitor (vn, hn, reg_at, appt_time, first_alert_at, last_alert_at, alert_count)
-		VALUES ($1, $2, $3, $4, NOW(), NOW(), 1)
+		INSERT INTO opd_wait_monitor (vn, hn, full_name, reg_at, appt_time, first_alert_at, last_alert_at, alert_count)
+		VALUES ($1, $2, $3, $4, $5, NOW(), NOW(), 1)
 		ON CONFLICT (vn) DO UPDATE SET
 			last_alert_at = NOW(),
 			alert_count   = opd_wait_monitor.alert_count + 1,
 			status        = 'T'
-	`, vn, hn, regAt, apptTime)
+	`, vn, hn, fullName, regAt, apptTime)
 	if err != nil {
 		log.Printf("[OPD] RecordAlert vn=%s error: %v", vn, err)
 	}

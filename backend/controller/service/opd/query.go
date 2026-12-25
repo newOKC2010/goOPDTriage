@@ -81,7 +81,7 @@ func GetPendingOPDWait() ([]utils.PendingWait, error) {
 func GetWaitHistory(days int) ([]utils.OPDWaitHistory, error) {
 	db := conn.Db
 	rows, err := db.Query(`
-		SELECT vn, hn, reg_at::TEXT, appt_time::TEXT,
+		SELECT vn, hn, full_name, reg_at::TEXT, appt_time::TEXT,
 			first_alert_at::TEXT, screened_at::TEXT,
 			wait_min, alert_count, status
 		FROM opd_wait_monitor
@@ -97,7 +97,7 @@ func GetWaitHistory(days int) ([]utils.OPDWaitHistory, error) {
 	for rows.Next() {
 		var h utils.OPDWaitHistory
 		if err := rows.Scan(
-			&h.VN, &h.HN, &h.RegAt, &h.ApptTime,
+			&h.VN, &h.HN, &h.FullName, &h.RegAt, &h.ApptTime,
 			&h.FirstAlertAt, &h.ScreenedAt,
 			&h.WaitMin, &h.AlertCount, &h.Status,
 		); err != nil {

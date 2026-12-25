@@ -24,6 +24,7 @@ type OPDAlert struct {
 type OPDWaitHistory struct {
 	VN           string  `json:"vn"`
 	HN           string  `json:"hn"`
+	FullName     *string `json:"full_name"`
 	RegAt        string  `json:"reg_at"`
 	ApptTime     *string `json:"appt_time"`
 	FirstAlertAt *string `json:"first_alert_at"`
