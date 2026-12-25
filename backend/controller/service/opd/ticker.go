@@ -40,7 +40,7 @@ func checkAndBroadcast() {
 		if a.Alert {
 			log.Printf("[OPD] HN:%-8s นัด %s เปิดบัตร %s รอคัดกรอง %3d/%d นาที",
 				a.HN, a.ApptTime, a.RegTime, a.ElapsedMin, thresholdMin)
-			RecordAlert(p.Alert.VN, p.Alert.HN, p.Alert.FullName, p.RegAt, p.ApptAt)
+			RecordAlert(p.Alert.VN, p.Alert.HN, p.Clinic, p.Alert.IsNCD, p.RegAt, p.ApptAt)
 		}
 		if a.Alert || a.Alerted {
 			a.Message = a.FullName

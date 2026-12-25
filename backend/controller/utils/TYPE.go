@@ -27,7 +27,8 @@ type OPDAlert struct {
 type OPDWaitHistory struct {
 	VN           string  `json:"vn"`
 	HN           string  `json:"hn"`
-	FullName     *string `json:"full_name"`
+	IsNCD        *bool   `json:"is_ncd"`
+	Clinic       *string `json:"clinic"`
 	RegAt        string  `json:"reg_at"`
 	ApptTime     *string `json:"appt_time"`
 	FirstAlertAt *string `json:"first_alert_at"`
@@ -42,6 +43,7 @@ type PendingWait struct {
 	Alert        OPDAlert
 	RegAt        time.Time
 	ApptAt       *time.Time
+	Clinic       *string // รหัส clinic ของใบนัด (oapp.clinic)
 	ElapsedSec   int // วินาทีที่รอตั้งแต่เปิดบัตร
 	LastAlertSec int // วินาทีที่รอ ณ ตอนแจ้งล่าสุด (0 = ยังไม่เคยแจ้ง)
 }

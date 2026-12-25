@@ -1,9 +1,13 @@
 package opd
 
 import (
+	"fmt"
 	"log"
+	"regexp"
+	"strings"
 	"time"
 
+	"opd/controller/utils"
 	conn "opd/database"
 )
 
@@ -14,7 +18,8 @@ func EnsureMonitorTable() {
 			id             SERIAL PRIMARY KEY,
 			vn             VARCHAR(20) NOT NULL UNIQUE,
 			hn             VARCHAR(20) NOT NULL,
-			full_name      VARCHAR(100),
+			is_ncd         BOOLEAN,
+			clinic         VARCHAR(5),
 			reg_at         TIMESTAMP NOT NULL,
 			appt_time      TIME,
 			first_alert_at TIMESTAMP,
@@ -29,24 +34,54 @@ func EnsureMonitorTable() {
 	if err != nil {
 		log.Fatalf("[OPD] สร้างตาราง opd_wait_monitor ไม่สำเร็จ: %v", err)
 	}
+	migrateMonitorTable()
 	log.Println("[OPD] table opd_wait_monitor ✓")
+}
 
-	// เพิ่ม column ให้ตารางที่สร้างไปแล้ว
-	if _, err := conn.Db.Exec(`ALTER TABLE opd_wait_monitor ADD COLUMN IF NOT EXISTS full_name VARCHAR(100)`); err != nil {
-		log.Fatalf("[OPD] ALTER opd_wait_monitor ไม่สำเร็จ: %v", err)
+// migrateMonitorTable เพิ่ม column ให้ตารางเดิม + เติม clinic/is_ncd ย้อนจาก oapp + ลบ full_name
+func migrateMonitorTable() {
+	stmts := []string{
+		`ALTER TABLE opd_wait_monitor ADD COLUMN IF NOT EXISTS is_ncd BOOLEAN`,
+		`ALTER TABLE opd_wait_monitor ADD COLUMN IF NOT EXISTS clinic VARCHAR(5)`,
+		// เติม clinic ให้ row เก่าจากใบนัด (visit_vn หรือ hn+nextdate)
+		`UPDATE opd_wait_monitor m SET clinic = a.clinic
+		 FROM oapp a
+		 WHERE m.clinic IS NULL
+		   AND (a.visit_vn = m.vn OR (a.hn = m.hn AND a.nextdate = m.reg_at::date))`,
+		`ALTER TABLE opd_wait_monitor DROP COLUMN IF EXISTS full_name`,
+	}
+	for _, q := range stmts {
+		if _, err := conn.Db.Exec(q); err != nil {
+			log.Fatalf("[OPD] ALTER opd_wait_monitor ไม่สำเร็จ: %v", err)
+		}
+	}
+	// เติม is_ncd ตามรหัส clinic ใน env (รหัสเป็นตัวเลข/ตัวอักษรเท่านั้น)
+	codes := []string{}
+	ok := regexp.MustCompile(`^[A-Za-z0-9]+$`)
+	for c := range utils.NCDClinics {
+		if ok.MatchString(c) {
+			codes = append(codes, fmt.Sprintf("'%s'", c))
+		}
+	}
+	if len(codes) > 0 {
+		if _, err := conn.Db.Exec(fmt.Sprintf(
+			`UPDATE opd_wait_monitor SET is_ncd = clinic IN (%s) WHERE is_ncd IS NULL AND clinic IS NOT NULL`,
+			strings.Join(codes, ","))); err != nil {
+			log.Fatalf("[OPD] backfill is_ncd ไม่สำเร็จ: %v", err)
+		}
 	}
 }
 
 // RecordAlert upsert vn ที่ถึงรอบแจ้ง (นับ alert_count ไว้ดูว่าโดนเตือนกี่รอบ)
-func RecordAlert(vn, hn, fullName string, regAt time.Time, apptTime *time.Time) {
+func RecordAlert(vn, hn string, clinic *string, isNCD bool, regAt time.Time, apptTime *time.Time) {
 	_, err := conn.Db.Exec(`
-		INSERT INTO opd_wait_monitor (vn, hn, full_name, reg_at, appt_time, first_alert_at, last_alert_at, alert_count)
-		VALUES ($1, $2, $3, $4, $5, NOW(), NOW(), 1)
+		INSERT INTO opd_wait_monitor (vn, hn, clinic, is_ncd, reg_at, appt_time, first_alert_at, last_alert_at, alert_count)
+		VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW(), 1)
 		ON CONFLICT (vn) DO UPDATE SET
 			last_alert_at = NOW(),
 			alert_count   = opd_wait_monitor.alert_count + 1,
 			status        = 'T'
-	`, vn, hn, fullName, regAt, apptTime)
+	`, vn, hn, clinic, isNCD, regAt, apptTime)
 	if err != nil {
 		log.Printf("[OPD] RecordAlert vn=%s error: %v", vn, err)
 	}
