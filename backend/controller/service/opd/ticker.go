@@ -35,8 +35,8 @@ func checkAndBroadcast() {
 		a.ThresholdMin = thresholdMin
 		a.Alert = isAlertDue(p.ElapsedSec, p.LastAlertSec, thresholdSec)
 		if a.Alert {
-			log.Printf("[OPD] HN:%-8s นัด %s เปิดบัตร %s รอคัดกรอง %3d/%d นาที  %s",
-				a.HN, a.ApptTime, a.RegTime, a.ElapsedMin, thresholdMin, a.FullName)
+			log.Printf("[OPD] HN:%-8s นัด %s เปิดบัตร %s รอคัดกรอง %3d/%d นาที",
+				a.HN, a.ApptTime, a.RegTime, a.ElapsedMin, thresholdMin)
 			RecordAlert(p.Alert.VN, p.Alert.HN, p.Alert.FullName, p.RegAt, p.ApptAt)
 		}
 		if a.Alert || a.Alerted {
